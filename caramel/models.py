@@ -309,6 +309,7 @@ class Certificate(Base):
 
     @_reify
     def cert(self):
+        ncert = x509.load_pem_x509_certificate(self.pem)
         cert = _crypto.load_certificate(_crypto.FILETYPE_PEM, self.pem)
 
         extensions = {}
@@ -320,6 +321,9 @@ class Certificate(Base):
         if cert.get_version() != X509_V3:
             raise ValueError("Not a x509.v3 certificate")
 
+        if ncert.version != x509.Version.v3:
+            raise ValueError("Not a x509.v3 certificate")
+
         ext = extensions.get(b"basicConstraints")
         if not ext:
             raise ValueError("Missing Basic Constraints")
@@ -327,15 +331,35 @@ class Certificate(Base):
         if not ext.critical:
             raise ValueError("Extended Key Usage not critical")
 
+        basic = ncert.extensions.get_extension_for_class(x509.BasicConstraints)
+        if not basic:
+            raise ValueError("Missing Basic Constraints")
+        if not basic.critical:
+            raise ValueError("Basic Constraints not critical")
+
         ext = extensions.get(b"extendedKeyUsage")
         if not ext:
             raise ValueError("Missing Extended Key Usage extension")
         if not ext.critical:
             raise ValueError("Extended Key Usage not critical")
+
+        extended = ncert.extensions.get_extension_for_class(x509.ExtendedKeyUsage)
+        if not extended:
+            raise ValueError("Missing Extended Key Usage extension")
+        if not extended.critical:
+            raise ValueError("Extended Key Usage not critical")
+
+        if x509.oid.ExtendedKeyUsageOID.SERVER_AUTH in extended.value:
+            pass
+
+        if x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH in extended.value:
+            pass
+
         if "TLS Web Client Authentication" in ext.text:
             pass
         if "TLS Web Server Authentication" in ext.text:
             pass
+
         return cert
 
     def __repr__(self):
