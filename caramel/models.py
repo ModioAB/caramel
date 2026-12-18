@@ -1,6 +1,7 @@
 #! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
 
+from cryptography import x509
 import datetime as _datetime
 import uuid
 from typing import List
@@ -155,6 +156,10 @@ class CSR(Base):
 
     @_reify
     def req(self):
+        nreq = x509.load_pem_x509_csr(self.pem)
+        _npkey = nreq.public_key()
+        if not nreq.is_signature_valid:
+            raise ValueError("Invalid Request (no valid signature)")
         req = _crypto.load_certificate_request(_crypto.FILETYPE_PEM, self.pem)
         try:
             req.verify(req.get_pubkey())
@@ -284,6 +289,15 @@ class Certificate(Base):
         self.csr_id = CSR.id
 
         req = CSR.req
+        nreq = x509.load_pem_x509_csr(CSR.pem)
+        nreq_pkey = nreq.public_key()
+
+        ncert = x509.load_pem_x509_certificate(self.pem)
+        ncert_pkey = ncert.public_key()
+
+        if ncert_pkey != nreq_pkey:
+            raise ValueError("Public key of cert does not match request")
+
         cert_pkey = self.cert.get_pubkey()
 
         # We can't compare pubkeys directly, so we just verify the signature.
