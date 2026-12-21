@@ -49,6 +49,8 @@ class SigningCert(object):
 
     @_reify
     def not_before(self):
+        return self.ncert.not_valid_before_utc
+
         ts = self.cert.get_notBefore()
         if not ts:
             return None
@@ -56,10 +58,21 @@ class SigningCert(object):
 
     @_reify
     def pem(self):
-        return _crypto.dump_certificate(_crypto.FILETYPE_PEM, self.cert)
+        npem = self.ncert.public_bytes(serialization.Encoding.PEM)
+        pem = _crypto.dump_certificate(_crypto.FILETYPE_PEM, self.cert)
+        assert pem == npem
+        return npem
 
-    # Returns the parts we _care_ about in the subject, from a ca
-    def get_ca_prefix(self, subj_match=CA_SUBJ_MATCH):
+    def _get_ca_prefix_crypto(self, subj_match=CA_SUBJ_MATCH):
+        # Decode but keep order as it is important
+        nsubj_match = (x.decode("utf8") for x in subj_match)
+        # Map component attr name to value
+        comps = {c.rfc4514_attribute_name: c.value for c in self.ncert.subject}
+        # Ensure the output is in same order as subj_match
+        matches = tuple((n, comps[n]) for n in nsubj_match if n in comps)
+        return matches
+
+    def _get_ca_prefix_openssl(self, subj_match=CA_SUBJ_MATCH):
         subject = self.cert.get_subject()
         components = dict(subject.get_components())
         matches = tuple(
@@ -67,6 +80,13 @@ class SigningCert(object):
             for n in subj_match
             if n in components
         )
+        return matches
+
+    # Returns the parts we _care_ about in the subject, from a ca
+    def get_ca_prefix(self, subj_match=CA_SUBJ_MATCH):
+        matches = self._get_ca_prefix_openssl(subj_match)
+        nmatches = self._get_ca_prefix_crypto(subj_match)
+        assert matches == nmatches, f"{nmatches} .. {matches}"
         return matches
 
 
@@ -162,6 +182,16 @@ class CSR(Base):
 
         self.orgunit = self.subject.OU
         self.commonname = self.subject.CN
+        nou = self.nsubject.get_attributes_for_oid(
+            x509.oid.NameOID.ORGANIZATIONAL_UNIT_NAME
+        )[0].value
+        assert nou == self.orgunit
+
+        ncn = self.nsubject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)[
+            0
+        ].value
+        assert ncn == self.commonname
+
         self.rejected = False
 
     @_reify
@@ -186,13 +216,21 @@ class CSR(Base):
         return req
 
     @_reify
+    def nsubject(self):
+        return self.nreq.subject
+
+    @_reify
     def subject(self):
-        return self.req.get_subject()
+        old = self.req.get_subject()
+        return old
 
     @_reify
     def subject_components(self):
         components = self.subject.get_components()
-        return tuple((n.decode("utf8"), v.decode("utf8")) for n, v in components)
+        old = tuple((n.decode("utf8"), v.decode("utf8")) for n, v in components)
+        new = tuple((c.rfc4514_attribute_name, c.value) for c in self.nsubject)
+        assert old == new
+        return old
 
     @classmethod
     def valid(cls):
