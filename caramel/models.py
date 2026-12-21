@@ -4,68 +4,75 @@
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa as _rsa
+from cryptography.hazmat.primitives.asymmetric import mldsa as _mldsa
 import datetime as _datetime
 import uuid
-from typing import List
+from typing import List, Self, Any
 
 import sqlalchemy as _sa
 import sqlalchemy.orm as _orm
 from pyramid.decorator import reify as _reify
+from pyramid.request import Request as _Request
 from sqlalchemy.ext.declarative import declared_attr
 from sqlalchemy.orm import as_declarative
 from zope.sqlalchemy import register
 
-X509_V3 = 0x2  # RFC 2459, 4.1.2.1
-
 # Bitlength to Hash Strength lookup table.
-HASH = {1024: "sha1", 2048: "sha256", 4096: "sha512"}
+HASH = {
+    1024: hashes.SHA224,
+    2048: hashes.SHA256,
+    4096: hashes.SHA512,
+}
 
 # These parts of the subject _must_ match our CA key
 CA_SUBJ_MATCH = (b"C", b"ST", b"L", b"O")
 
 
-class SigningCert(object):
+class SigningCert:
     """Data class to wrap signing key + cert, to help refactoring"""
 
-    def __init__(self, cert, key=None):
+    cert: x509.Certificate
+    key: _rsa.RSAPrivateKey | _mldsa.MLDSA65PrivateKey
+
+    def __init__(self, cert: bytes, key: bytes | None = None):
         if key:
-            self.key = serialization.load_pem_private_key(key, None)
+            nkey = serialization.load_pem_private_key(key, None)
+            assert isinstance(nkey, (_rsa.RSAPrivateKey, _mldsa.MLDSA65PrivateKey))
+            self.key = nkey
+
         self.cert = x509.load_pem_x509_certificate(cert)
 
     @classmethod
-    def from_files(cls, certfile, keyfile=None):
+    def from_files(cls, certfile: str, keyfile: str | None = None) -> Self:
         key = None
         if keyfile:
-            with open(keyfile, "rt") as f:
+            with open(keyfile, "rb") as f:
                 key = f.read()
-        with open(certfile, "rt") as f:
+        with open(certfile, "rb") as f:
             cert = f.read()
 
         return cls(cert, key)
 
     @_reify
-    def not_before(self):
+    def not_before(self) -> _datetime.datetime:
         return self.cert.not_valid_before_utc
 
     @_reify
-    def pem(self):
+    def pem(self) -> bytes:
         pem = self.cert.public_bytes(serialization.Encoding.PEM)
         return pem
 
-    def get_ca_prefix(self, subj_match=CA_SUBJ_MATCH):
+    def get_ca_prefix(
+        self, subj_match: tuple[bytes, ...] = CA_SUBJ_MATCH
+    ) -> tuple[tuple[str, str], ...]:
         # Decode but keep order as it is important
         nsubj_match = (x.decode("utf8") for x in subj_match)
         # Map component attr name to value
-        comps = {c.rfc4514_attribute_name: c.value for c in self.cert.subject}
+        comps = {c.rfc4514_attribute_name: str(c.value) for c in self.cert.subject}
         # Ensure the output is in same order as subj_match
         matches = tuple((n, comps[n]) for n in nsubj_match if n in comps)
         return matches
-
-
-# XXX: probably error prone for cases where things are specified by string
-def _fkcolumn(referent, *args, **kwargs):
-    refcol = referent.property.columns[0]
-    return _sa.Column(refcol.type, _sa.ForeignKey(referent), *args, **kwargs)
 
 
 DBSession = _orm.scoped_session(_orm.sessionmaker())
@@ -76,27 +83,27 @@ register(DBSession)
 class Base:
     __name__: str
 
-    @declared_attr  # type: ignore
+    @declared_attr
     def __tablename__(cls) -> str:  # pylint: disable=no-self-argument
         return cls.__name__.lower()  # pylint: disable=no-member
 
     id = _sa.Column(_sa.Integer, primary_key=True)
 
-    def save(self):
+    def save(self) -> None:
         DBSession.add(self)
         DBSession.flush()
 
     @classmethod
-    def query(cls):
+    def query(cls) -> _sa.orm.Query[Self]:
         return DBSession.query(cls)
 
     @classmethod
-    def all(cls):
+    def all(cls) -> list[Self]:
         return cls.query().all()
 
 
 # XXX: not the best of names
-def init_session(engine, create=False):
+def init_session(engine: _sa.engine.Engine, create: bool = False) -> None:
     DBSession.configure(bind=engine)
     if create:
         Base.metadata.create_all(engine)
@@ -113,11 +120,11 @@ _SHA256_LEN = 64
 
 
 class CSR(Base):
-    sha256sum = _sa.Column(_sa.CHAR(_SHA256_LEN), unique=True, nullable=False)
+    sha256sum: str = _sa.Column(_sa.CHAR(_SHA256_LEN), unique=True, nullable=False)
     pem: bytes = _sa.Column(_sa.LargeBinary, nullable=False)
-    orgunit = _sa.Column(_sa.String(_UB_OU_LEN))
-    commonname = _sa.Column(_sa.String(_UB_CN_LEN))
-    rejected = _sa.Column(_sa.Boolean(create_constraint=True))
+    orgunit: str = _sa.Column(_sa.String(_UB_OU_LEN))
+    commonname: str = _sa.Column(_sa.String(_UB_CN_LEN))
+    rejected: bool = _sa.Column(_sa.Boolean(create_constraint=True))
     accessed: List["AccessLog"] = _orm.relationship(
         "AccessLog",
         backref="csr",
@@ -133,7 +140,7 @@ class CSR(Base):
         cascade="all, delete-orphan",
     )
 
-    def __init__(self, sha256sum, reqtext):
+    def __init__(self, sha256sum: str, reqtext: bytes) -> None:
         # XXX: assert sha256(reqtext).hexdigest() == sha256sum ?
         self.sha256sum = sha256sum
         self.pem = reqtext
@@ -161,20 +168,20 @@ class CSR(Base):
         return nreq
 
     @_reify
-    def subject(self):
+    def subject(self) -> x509.Name:
         return self.req.subject
 
     @_reify
-    def subject_components(self):
-        new = tuple((c.rfc4514_attribute_name, c.value) for c in self.subject)
+    def subject_components(self) -> tuple[tuple[str, str], ...]:
+        new = tuple((str(c.rfc4514_attribute_name), str(c.value)) for c in self.subject)
         return new
 
     @classmethod
-    def valid(cls):
+    def valid(cls) -> list[Self]:
         return cls.query().filter_by(rejected=False).all()
 
     @classmethod
-    def list_csr_printable(cls):
+    def list_csr_printable(cls) -> list[tuple[int, str, str, _datetime.datetime]]:
         return (
             DBSession.query(
                 CSR.id,
@@ -190,7 +197,7 @@ class CSR(Base):
         )
 
     @classmethod
-    def refreshable(cls):
+    def refreshable(cls) -> list[Self]:
         """Using "valid" and looking at csr.certificates doesn't scale.
         Better to do it in the Query."""
 
@@ -202,7 +209,7 @@ class CSR(Base):
         )
 
     @classmethod
-    def unsigned(cls):
+    def unsigned(cls) -> list[Self]:
         all_signed = _sa.select(Certificate.csr_id)
         return (
             cls.query()
@@ -212,14 +219,14 @@ class CSR(Base):
         )
 
     @classmethod
-    def by_sha256sum(cls, sha256sum):
+    def by_sha256sum(cls, sha256sum: str) -> Self:
         return cls.query().filter_by(sha256sum=sha256sum).one()
 
-    def __json__(self, request):
+    def __json__(self, request: _Request) -> dict[str, str]:
         url = request.route_url("cert", sha256=self.sha256sum)
         return dict(sha256=self.sha256sum, url=url)
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
             "<{0.__class__.__name__} "  # auto-concatenation (no comma)
             "sha256sum={0.sha256sum:8.8}... "
@@ -227,7 +234,7 @@ class CSR(Base):
             "OU={0.orgunit!r} CN={0.commonname!r}>"
         ).format(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return (
             "<{0.__class__.__name__} id={0.id} "  # (no comma)
             "sha256sum={0.sha256sum}>"
@@ -240,11 +247,11 @@ def utcnow() -> _datetime.datetime:
 
 class AccessLog(Base):
     # XXX: name could be better
-    when = _sa.Column("when", _sa.DateTime, default=utcnow)
+    when: _datetime.datetime = _sa.Column("when", _sa.DateTime, default=utcnow)
     # XXX: name could be better, could perhaps be limited length,
     #      might not want this nullable
-    addr = _sa.Column(_sa.Text)
-    csr_id = _fkcolumn(CSR.id, nullable=False)
+    addr: str = _sa.Column(_sa.Text)
+    csr_id: int = _sa.Column(_sa.Integer, _sa.ForeignKey(CSR.id), nullable=False)
 
     # @property
     # def when(self) -> _datetime.datetime:
@@ -256,42 +263,27 @@ class AccessLog(Base):
     #         print(value, repr(value))
     #     self._when = value.replace(tzinfo=None)
 
-    def __init__(self, csr, addr):
+    def __init__(self, csr: CSR, addr: str) -> None:
         self.csr = csr
         self.addr = addr
 
-    def __str__(self):
+    def __str__(self) -> str:
         return (
             "<{0.__class__.__name__} id={0.id} " "csr={0.csr.sha256sum} when={0.when}>"
         ).format(self)
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "<{0.__class__.__name__} id={0.id}>".format(self)
 
 
-class Extension(object):
-    """Convenience class to make validating Extensions a bit easier"""
-
-    critical = False
-    name = None
-    data = None
-    text = None
-
-    def __init__(self, ext):
-        self.name = ext.get_short_name()
-        self.critical = bool(ext.get_critical())
-        self.data = ext.get_data()
-        self.text = str(ext)
-
-
 class Certificate(Base):
-    pem = _sa.Column(_sa.LargeBinary, nullable=False)
+    pem: _orm.Mapped[bytes] = _sa.Column(_sa.LargeBinary, nullable=False)
     # XXX: not_after might be enough
     not_before = _sa.Column("not_before", _sa.DateTime, nullable=False)
     not_after = _sa.Column("not_after", _sa.DateTime, nullable=False)
-    csr_id = _fkcolumn(CSR.id, nullable=False)
+    csr_id: int = _sa.Column(_sa.Integer, _sa.ForeignKey(CSR.id), nullable=False)
 
-    def __init__(self, CSR, pem, *args, **kws):
+    def __init__(self, CSR: CSR, pem: bytes, *args: Any, **kws: Any) -> None:
         self.pem = pem
         self.csr_id = CSR.id
 
@@ -305,7 +297,7 @@ class Certificate(Base):
         self.not_after = self.cert.not_valid_after_utc
 
     @_reify
-    def cert(self):
+    def cert(self) -> x509.Certificate:
         ncert = x509.load_pem_x509_certificate(self.pem)
         if ncert.version != x509.Version.v3:
             raise ValueError("Not a x509.v3 certificate")
@@ -329,11 +321,17 @@ class Certificate(Base):
             pass
         return ncert
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return "<{0.__class__.__name__} id={0.id}>".format(self)
 
     @staticmethod
-    def _sign_crypto(CSR, ca, serial, not_before, not_after):
+    def _sign_crypto(
+        CSR: CSR,
+        ca: SigningCert,
+        serial: int,
+        not_before: _datetime.datetime,
+        not_after: _datetime.datetime,
+    ) -> bytes:
         """Sign a CSR with cryptography, without care for logic about times and backdating."""
         assert isinstance(ca, SigningCert)
         ncert = (
@@ -392,17 +390,29 @@ class Certificate(Base):
         )
         ncert = ncert.add_extension(authid, critical=False)
         pkey = CSR.req.public_key()
-        nhashs = {
-            1024: hashes.SHA1,
-            2048: hashes.SHA256,
-            4096: hashes.SHA512,
-        }
-        nsigned = ncert.sign(ca.key, nhashs[pkey.key_size]())
+        # Sha1 used to be default for 1024 keys, but that is invalid according
+        # to upstream cryptography
+        hsh: hashes.SHA256 | hashes.SHA224 | hashes.SHA512
+        if pkey.key_size == 1024:
+            hsh = hashes.SHA224()
+        elif pkey.key_size == 2048:
+            hsh = hashes.SHA256()
+        elif pkey.key_size == 4096:
+            hsh = hashes.SHA512()
+        else:
+            raise ValueError("Unsupported key size")
+        nsigned = ncert.sign(ca.key, hsh)
         npem = nsigned.public_bytes(serialization.Encoding.PEM)
         return npem
 
     @classmethod
-    def sign(cls, CSR, ca, lifetime=_datetime.timedelta(30 * 3), backdate=False):
+    def sign(
+        cls,
+        CSR: CSR,
+        ca: SigningCert,
+        lifetime: _datetime.timedelta = _datetime.timedelta(30 * 3),
+        backdate: bool = False,
+    ) -> Self:
         """Takes a CSR, signs it, generating and returning a Certificate.
         backdate causes the CA to set "notBefore" of signed certificates to
         match that of the CA Certificate. This is an ugly workaround for a
