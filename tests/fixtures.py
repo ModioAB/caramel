@@ -1,6 +1,6 @@
 #! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 from hashlib import sha256
 from itertools import zip_longest
 from operator import attrgetter
@@ -10,7 +10,7 @@ from caramel import models, views
 
 day = timedelta(days=1)
 year = 365 * day  # close enough
-now = datetime.now()
+now = datetime.now(UTC).replace(tzinfo=None)
 
 
 class defaultproperty(object):

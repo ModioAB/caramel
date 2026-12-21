@@ -241,9 +241,13 @@ class CSR(Base):
         ).format(self)
 
 
+def utcnow() -> _datetime.datetime:
+    return _datetime.datetime.now(_datetime.UTC).replace(tzinfo=None)
+
+
 class AccessLog(Base):
     # XXX: name could be better
-    when = _sa.Column(_sa.DateTime, default=_datetime.datetime.utcnow)
+    when = _sa.Column("when", _sa.DateTime, default=utcnow)
     # XXX: name could be better, could perhaps be limited length,
     #      might not want this nullable
     addr = _sa.Column(_sa.Text)
@@ -280,8 +284,8 @@ class Extension(object):
 class Certificate(Base):
     pem = _sa.Column(_sa.LargeBinary, nullable=False)
     # XXX: not_after might be enough
-    not_before = _sa.Column(_sa.DateTime, nullable=False)
-    not_after = _sa.Column(_sa.DateTime, nullable=False)
+    not_before = _sa.Column("not_before", _sa.DateTime, nullable=False)
+    not_after = _sa.Column("not_after", _sa.DateTime, nullable=False)
     csr_id = _fkcolumn(CSR.id, nullable=False)
 
     def __init__(self, CSR, pem, *args, **kws):

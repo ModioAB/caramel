@@ -136,7 +136,7 @@ class TestCertFetch(ModelTestCase):
     def test_exists_valid(self):
         sha256sum = fixtures.CSRData.initial.sha256sum
         csr = CSR.by_sha256sum(sha256sum)
-        now = datetime.datetime.utcnow()
+        now = datetime.datetime.now(datetime.UTC)
         self.req.matchdict["sha256"] = sha256sum
         resp = views.cert_fetch(self.req)
         # Verify response contents
@@ -146,13 +146,15 @@ class TestCertFetch(ModelTestCase):
         # Verify there's a new AccessLog entry
         self.assertEqual(csr.accessed[0].addr, self.req.remote_addr)
         self.assertAlmostEqual(
-            csr.accessed[0].when, now, delta=datetime.timedelta(seconds=1)
+            csr.accessed[0].when.replace(tzinfo=datetime.UTC),
+            now,
+            delta=datetime.timedelta(seconds=1),
         )
 
     def test_exists_expired(self):
         csr = fixtures.CSRData.with_expired_cert()
         csr.save()
-        now = datetime.datetime.utcnow()
+        now = datetime.datetime.now(datetime.UTC)
         self.req.matchdict["sha256"] = csr.sha256sum
         resp = views.cert_fetch(self.req)
         # Verify response contents
@@ -161,13 +163,15 @@ class TestCertFetch(ModelTestCase):
         # Verify there's a new AccessLog entry
         self.assertEqual(csr.accessed[0].addr, self.req.remote_addr)
         self.assertAlmostEqual(
-            csr.accessed[0].when, now, delta=datetime.timedelta(seconds=1)
+            csr.accessed[0].when.replace(tzinfo=datetime.UTC),
+            now,
+            delta=datetime.timedelta(seconds=1),
         )
 
     def test_not_signed(self):
         csr = fixtures.CSRData.good()
         csr.save()
-        now = datetime.datetime.utcnow()
+        now = datetime.datetime.now(datetime.UTC)
         self.req.matchdict["sha256"] = csr.sha256sum
         resp = views.cert_fetch(self.req)
         # Verify response contents
@@ -176,6 +180,8 @@ class TestCertFetch(ModelTestCase):
         # Verify there's a new AccessLog entry
         self.assertEqual(csr.accessed[0].addr, self.req.remote_addr)
         self.assertAlmostEqual(
-            csr.accessed[0].when, now, delta=datetime.timedelta(seconds=1)
+            csr.accessed[0].when.replace(tzinfo=datetime.UTC),
+            now,
+            delta=datetime.timedelta(seconds=1),
         )
         pass

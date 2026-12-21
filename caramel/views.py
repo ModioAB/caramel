@@ -1,6 +1,6 @@
 #! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
-from datetime import datetime
+from datetime import datetime, UTC
 from hashlib import sha256
 
 from pyramid.httpexceptions import (
@@ -103,7 +103,7 @@ def cert_fetch(request):
         raise HTTPForbidden
     cert = csr.certificates.first()
     if cert:
-        if datetime.utcnow() < cert.not_after:
+        if datetime.now(UTC) < cert.not_after.replace(tzinfo=UTC):
             # XXX: appropriate content-type is ... ?
             return Response(
                 cert.pem, content_type="application/octet-stream", charset="UTF-8"
