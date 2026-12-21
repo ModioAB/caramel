@@ -5,8 +5,11 @@ import argparse
 import datetime
 import os
 import uuid
-
-import OpenSSL.crypto as _crypto
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import serialization
+from cryptography.x509.oid import NameOID
+from cryptography import x509
 
 from caramel import config
 from caramel.config import (
@@ -21,14 +24,30 @@ CA_BITS = 4096
 ATTRIBS_TO_KEEP = ("C", "ST", "L", "O", "OU", "CN")
 CA_YEARS = 24  # Beware of unixtime ;)
 
-CA_EXTENSIONS = [
-    # Key usage for a CA cert.
-    _crypto.X509Extension(
-        b"basicConstraints", critical=True, value=b"CA:true, pathlen:0"
-    ),
-    # no cRLSign as we do not use CRLs in caramel.
-    _crypto.X509Extension(b"keyUsage", critical=True, value=b"keyCertSign"),
-]
+# Mapping openssl style queries to the OIDs
+ATTRIB_TO_OID = {
+    "C": NameOID.COUNTRY_NAME,
+    "ST": NameOID.STATE_OR_PROVINCE_NAME,
+    "L": NameOID.LOCALITY_NAME,
+    "O": NameOID.ORGANIZATION_NAME,
+    "OU": NameOID.ORGANIZATIONAL_UNIT_NAME,
+    "CN": NameOID.COMMON_NAME,
+}
+
+# Key usage for a CA cert.
+CA_EXT_BASIC = x509.BasicConstraints(ca=True, path_length=0)
+# no cRLSign as we do not use CRLs in caramel.
+CA_EXT_KEYUSAGE = x509.KeyUsage(
+    digital_signature=False,
+    content_commitment=False,
+    key_encipherment=False,
+    data_encipherment=False,
+    key_agreement=False,
+    key_cert_sign=True,
+    crl_sign=False,
+    encipher_only=False,
+    decipher_only=False,
+)
 
 
 # Hack hack. :-)
@@ -36,6 +55,14 @@ def CA_LIFE():
     d = datetime.date.today()
     t = datetime.date(d.year + CA_YEARS, d.month, d.day)
     return int((t - d).total_seconds())
+
+
+def CA_LIFE2():
+    d = datetime.date.today()
+    t2 = datetime.datetime(
+        d.year + CA_YEARS, d.month, d.day, 0, 0, 0, tzinfo=datetime.timezone.utc
+    )
+    return t2
 
 
 # adapted from models.py
@@ -51,15 +78,15 @@ def matching_template(x509, cacert):
     def later_check(subject):
         """Check that the last two fields in subject are OU, CN"""
         pair = subject[-1]
-        if pair[0].decode("utf8") != "CN":
+        if pair[0] != "CN":
             raise ValueError("CN needs to be last in subject")
 
         pair = subject[-2]
-        if pair[0].decode("utf8") != "OU":
+        if pair[0] != "OU":
             raise ValueError("OU needs to be second to last")
 
-    casubject = cacert.get_subject().get_components()
-    subject = x509.get_subject().get_components()
+    casubject = [(c.rfc4514_attribute_name, c.value) for c in cacert.subject]
+    subject = [(c.rfc4514_attribute_name, c.value) for c in x509.subject]
     later_check(casubject)
     later_check(subject)
 
@@ -76,64 +103,55 @@ def sign_req(req, cacert, cakey):
     matching_template(req, cacert)
 
     # Validate signature
-    req.verify(req.get_pubkey())
-    request_subject = components(req.get_subject())
-
-    cert = _crypto.X509()
-    subject = cert.get_subject()
-    cert.set_serial_number(int(uuid.uuid1()))
-    cert.set_version(VERSION)
-
-    for attrib in ATTRIBS_TO_KEEP:
-        if request_subject.get(attrib):
-            setattr(subject, attrib, request_subject[attrib])
-
-    issuer_subject = cert.get_subject()
-    cert.set_issuer(issuer_subject)
-    cert.set_pubkey(req.get_pubkey())
-
-    # Validity times
-    cert.gmtime_adj_notBefore(0)
-    cert.gmtime_adj_notAfter(CA_LIFE())
-
-    cert.add_extensions(CA_EXTENSIONS)
-
-    cacert = cert
-
-    extension = _crypto.X509Extension(
-        b"subjectKeyIdentifier", critical=False, value=b"hash", subject=cert
+    if not req.is_signature_valid:
+        raise ValueError("Invalid signature on request")
+    serial = int(uuid.uuid1())
+    ca_name = x509.Name(
+        [n for n in req.subject if n.rfc4514_attribute_name in ATTRIBS_TO_KEEP]
     )
-    cert.add_extensions([extension])
-
-    # We need subjectKeyIdentifier to be added before we can add
-    # authorityKeyIdentifier.
-    extension = _crypto.X509Extension(
-        b"authorityKeyIdentifier",
-        critical=False,
-        value=b"issuer:always,keyid:always",
-        issuer=cacert,
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(ca_name)
+        .issuer_name(ca_name)
+        .public_key(req.public_key())
+        .serial_number(serial)
+        .not_valid_before(datetime.datetime.now(datetime.timezone.utc))
+        .not_valid_after(CA_LIFE2())
+        .add_extension(CA_EXT_BASIC, critical=True)
+        .add_extension(CA_EXT_KEYUSAGE, critical=True)
+        .add_extension(
+            x509.SubjectKeyIdentifier.from_public_key(cakey.public_key()),
+            critical=False,
+        )
+        .add_extension(
+            x509.AuthorityKeyIdentifier(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(
+                    cakey.public_key()
+                ).key_identifier,
+                [x509.DirectoryName(ca_name)],
+                serial,
+            ),
+            critical=False,
+        )
+        .sign(cakey, hashes.SHA512())
     )
-    cert.add_extensions([extension])
-
-    cert.sign(cakey, "sha512")
     return cert
 
 
 def create_ca_req(subject):
-    key = _crypto.PKey()
-    key.generate_key(_crypto.TYPE_RSA, CA_BITS)
+    key = rsa.generate_private_key(
+        public_exponent=65537,
+        key_size=CA_BITS,
+    )
 
-    req = _crypto.X509Req()
-    req.set_version(REQ_VERSION)
-    req.set_pubkey(key)
-
-    x509subject = req.get_subject()
-    for k, v in subject:
-        setattr(x509subject, k, v)
-
-    req.add_extensions(CA_EXTENSIONS)
-
-    req.sign(key, "sha512")
+    subject = x509.Name([x509.NameAttribute(ATTRIB_TO_OID[k], v) for k, v in subject])
+    req = (
+        x509.CertificateSigningRequestBuilder()
+        .subject_name(subject)
+        .add_extension(CA_EXT_BASIC, critical=True)
+        .add_extension(CA_EXT_KEYUSAGE, critical=True)
+        .sign(key, hashes.SHA512())
+    )
     return key, req
 
 
@@ -149,10 +167,14 @@ def write_files(key, keyname, cert, certname):
             stream = data.decode("utf8")
             f.write(stream)
 
-    _key = _crypto.dump_privatekey(_crypto.FILETYPE_PEM, key)
+    _key = key.private_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PrivateFormat.TraditionalOpenSSL,
+        encryption_algorithm=serialization.NoEncryption(),
+    )
     writefile(_key, keyname)
 
-    _cert = _crypto.dump_certificate(_crypto.FILETYPE_PEM, cert)
+    _cert = cert.public_bytes(serialization.Encoding.PEM)
     writefile(_cert, certname)
 
 

@@ -5,7 +5,6 @@ from operator import attrgetter
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import NoResultFound
-import OpenSSL
 
 from caramel.models import (
     CSR,
@@ -68,8 +67,8 @@ class TestGetCAPrefix(unittest.TestCase):
 
     def test_blank_file(self):
 
-        with self.assertRaises(OpenSSL.crypto.Error):
-            SigningCert("")
+        with self.assertRaises(ValueError):
+            SigningCert(b"")
 
     def test_valid_cert(self):
         ca = SigningCert(fixtures.CertificateData.ca_cert.pem)

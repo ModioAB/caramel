@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "caramel"
-version = "1.9.6"
+version = "2.0.0-alpha1"
 description = "caramel"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -34,7 +34,6 @@ classifiers = [
 dependencies = [
     "cryptography >= 38",
     "legacy-cgi; python_version >= '3.13'",
-    "pyOpenSSL >= 22.0.0",
     "pyramid",
     "pyramid_tm",
     "python-dateutil",

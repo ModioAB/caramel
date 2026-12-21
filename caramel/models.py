@@ -8,8 +8,6 @@ import datetime as _datetime
 import uuid
 from typing import List
 
-import dateutil.parser
-import OpenSSL.crypto as _crypto
 import sqlalchemy as _sa
 import sqlalchemy.orm as _orm
 from pyramid.decorator import reify as _reify
@@ -31,10 +29,8 @@ class SigningCert(object):
 
     def __init__(self, cert, key=None):
         if key:
-            self.key = _crypto.load_privatekey(_crypto.FILETYPE_PEM, key)
-            self.nkey = serialization.load_pem_private_key(key, None)
-        self.cert = _crypto.load_certificate(_crypto.FILETYPE_PEM, cert)
-        self.ncert = x509.load_pem_x509_certificate(cert)
+            self.key = serialization.load_pem_private_key(key, None)
+        self.cert = x509.load_pem_x509_certificate(cert)
 
     @classmethod
     def from_files(cls, certfile, keyfile=None):
@@ -49,44 +45,20 @@ class SigningCert(object):
 
     @_reify
     def not_before(self):
-        return self.ncert.not_valid_before_utc
-
-        ts = self.cert.get_notBefore()
-        if not ts:
-            return None
-        return dateutil.parser.parse(ts)
+        return self.cert.not_valid_before_utc
 
     @_reify
     def pem(self):
-        npem = self.ncert.public_bytes(serialization.Encoding.PEM)
-        pem = _crypto.dump_certificate(_crypto.FILETYPE_PEM, self.cert)
-        assert pem == npem
-        return npem
+        pem = self.cert.public_bytes(serialization.Encoding.PEM)
+        return pem
 
-    def _get_ca_prefix_crypto(self, subj_match=CA_SUBJ_MATCH):
+    def get_ca_prefix(self, subj_match=CA_SUBJ_MATCH):
         # Decode but keep order as it is important
         nsubj_match = (x.decode("utf8") for x in subj_match)
         # Map component attr name to value
-        comps = {c.rfc4514_attribute_name: c.value for c in self.ncert.subject}
+        comps = {c.rfc4514_attribute_name: c.value for c in self.cert.subject}
         # Ensure the output is in same order as subj_match
         matches = tuple((n, comps[n]) for n in nsubj_match if n in comps)
-        return matches
-
-    def _get_ca_prefix_openssl(self, subj_match=CA_SUBJ_MATCH):
-        subject = self.cert.get_subject()
-        components = dict(subject.get_components())
-        matches = tuple(
-            (n.decode("utf8"), components[n].decode("utf8"))
-            for n in subj_match
-            if n in components
-        )
-        return matches
-
-    # Returns the parts we _care_ about in the subject, from a ca
-    def get_ca_prefix(self, subj_match=CA_SUBJ_MATCH):
-        matches = self._get_ca_prefix_openssl(subj_match)
-        nmatches = self._get_ca_prefix_crypto(subj_match)
-        assert matches == nmatches, f"{nmatches} .. {matches}"
         return matches
 
 
@@ -165,37 +137,23 @@ class CSR(Base):
         # XXX: assert sha256(reqtext).hexdigest() == sha256sum ?
         self.sha256sum = sha256sum
         self.pem = reqtext
-        # FIXME: Below 4 lines (try/except) are duped in the req() function.
-        try:
-            self.req.verify(self.req.get_pubkey())
-        except _crypto.Error:
-            raise ValueError("invalid PEM reqtext")
-        if not self.nreq.is_signature_valid:
+        if not self.req.is_signature_valid:
             raise ValueError("invalid PEM reqtext (invalid signature)")
         # Check for and reject reqtext with trailing content
-        pem = _crypto.dump_certificate_request(_crypto.FILETYPE_PEM, self.req)
+        pem = self.req.public_bytes(serialization.Encoding.PEM)
         if pem != self.pem:
-            raise ValueError("invalid PEM reqtext")
-        npem = self.nreq.public_bytes(serialization.Encoding.PEM)
-        if npem != self.pem:
             raise ValueError("invalid PEM reqtext (serialization text mismatch)")
 
-        self.orgunit = self.subject.OU
-        self.commonname = self.subject.CN
-        nou = self.nsubject.get_attributes_for_oid(
+        self.orgunit = self.subject.get_attributes_for_oid(
             x509.oid.NameOID.ORGANIZATIONAL_UNIT_NAME
         )[0].value
-        assert nou == self.orgunit
-
-        ncn = self.nsubject.get_attributes_for_oid(x509.oid.NameOID.COMMON_NAME)[
-            0
-        ].value
-        assert ncn == self.commonname
-
+        self.commonname = self.subject.get_attributes_for_oid(
+            x509.oid.NameOID.COMMON_NAME
+        )[0].value
         self.rejected = False
 
     @_reify
-    def nreq(self) -> x509.CertificateSigningRequest:
+    def req(self) -> x509.CertificateSigningRequest:
         nreq = x509.load_pem_x509_csr(self.pem)
         _npkey = nreq.public_key()
         if not nreq.is_signature_valid:
@@ -203,34 +161,13 @@ class CSR(Base):
         return nreq
 
     @_reify
-    def req(self):
-        nreq = x509.load_pem_x509_csr(self.pem)
-        _npkey = nreq.public_key()
-        if not nreq.is_signature_valid:
-            raise ValueError("Invalid Request (no valid signature)")
-        req = _crypto.load_certificate_request(_crypto.FILETYPE_PEM, self.pem)
-        try:
-            req.verify(req.get_pubkey())
-        except _crypto.Error:
-            raise ValueError("Invalid Request")
-        return req
-
-    @_reify
-    def nsubject(self):
-        return self.nreq.subject
-
-    @_reify
     def subject(self):
-        old = self.req.get_subject()
-        return old
+        return self.req.subject
 
     @_reify
     def subject_components(self):
-        components = self.subject.get_components()
-        old = tuple((n.decode("utf8"), v.decode("utf8")) for n, v in components)
-        new = tuple((c.rfc4514_attribute_name, c.value) for c in self.nsubject)
-        assert old == new
-        return old
+        new = tuple((c.rfc4514_attribute_name, c.value) for c in self.subject)
+        return new
 
     @classmethod
     def valid(cls):
@@ -359,82 +296,17 @@ class Certificate(Base):
         self.csr_id = CSR.id
 
         req = CSR.req
-        nreq = x509.load_pem_x509_csr(CSR.pem)
-        nreq_pkey = nreq.public_key()
-
         ncert = x509.load_pem_x509_certificate(self.pem)
-        ncert_pkey = ncert.public_key()
 
-        if ncert_pkey != nreq_pkey:
+        if ncert.public_key() != req.public_key():
             raise ValueError("Public key of cert does not match request")
 
-        cert_pkey = self.cert.get_pubkey()
-
-        # We can't compare pubkeys directly, so we just verify the signature.
-        if not req.verify(cert_pkey):
-            raise ValueError("Public key of cert cannot verify request")
-
-        self.not_before = dateutil.parser.parse(self.cert.get_notBefore())
-        self.not_after = dateutil.parser.parse(self.cert.get_notAfter())
+        self.not_before = self.cert.not_valid_before_utc
+        self.not_after = self.cert.not_valid_after_utc
 
     @_reify
     def cert(self):
         ncert = x509.load_pem_x509_certificate(self.pem)
-        cert = _crypto.load_certificate(_crypto.FILETYPE_PEM, self.pem)
-
-        extensions = {}
-        for index in range(0, cert.get_extension_count()):
-            ext = cert.get_extension(index)
-            my_ext = Extension(ext)
-            extensions[my_ext.name] = my_ext
-
-        if cert.get_version() != X509_V3:
-            raise ValueError("Not a x509.v3 certificate")
-
-        if ncert.version != x509.Version.v3:
-            raise ValueError("Not a x509.v3 certificate")
-
-        ext = extensions.get(b"basicConstraints")
-        if not ext:
-            raise ValueError("Missing Basic Constraints")
-
-        if not ext.critical:
-            raise ValueError("Extended Key Usage not critical")
-
-        basic = ncert.extensions.get_extension_for_class(x509.BasicConstraints)
-        if not basic:
-            raise ValueError("Missing Basic Constraints")
-        if not basic.critical:
-            raise ValueError("Basic Constraints not critical")
-
-        ext = extensions.get(b"extendedKeyUsage")
-        if not ext:
-            raise ValueError("Missing Extended Key Usage extension")
-        if not ext.critical:
-            raise ValueError("Extended Key Usage not critical")
-
-        extended = ncert.extensions.get_extension_for_class(x509.ExtendedKeyUsage)
-        if not extended:
-            raise ValueError("Missing Extended Key Usage extension")
-        if not extended.critical:
-            raise ValueError("Extended Key Usage not critical")
-
-        if x509.oid.ExtendedKeyUsageOID.SERVER_AUTH in extended.value:
-            pass
-
-        if x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH in extended.value:
-            pass
-
-        if "TLS Web Client Authentication" in ext.text:
-            pass
-        if "TLS Web Server Authentication" in ext.text:
-            pass
-
-        return cert
-
-    @_reify
-    def ncert(self):
-        ncert = x509.load_pem_x509_certificate(self.pem)
         if ncert.version != x509.Version.v3:
             raise ValueError("Not a x509.v3 certificate")
 
@@ -455,61 +327,10 @@ class Certificate(Base):
 
         if x509.oid.ExtendedKeyUsageOID.CLIENT_AUTH in extended.value:
             pass
-
         return ncert
 
     def __repr__(self):
         return "<{0.__class__.__name__} id={0.id}>".format(self)
-
-    @staticmethod
-    def _sign_openssl(CSR, ca, serial, notBefore, notAfter):
-        """Sign a CSR with openssl,  without care for logic about times and backdating."""
-        assert isinstance(ca, SigningCert)
-
-        cert = _crypto.X509()
-        cert.set_subject(CSR.req.get_subject())
-        cert.set_serial_number(serial)
-        cert.set_issuer(ca.cert.get_subject())
-        cert.set_pubkey(CSR.req.get_pubkey())
-        cert.set_version(X509_V3)
-        cert.gmtime_adj_notBefore(notBefore)
-        cert.gmtime_adj_notAfter(notAfter)
-
-        subjectAltName = bytes("DNS:" + CSR.commonname, "utf-8")
-        extensions = [
-            _crypto.X509Extension(
-                b"basicConstraints", critical=True, value=b"CA:FALSE"
-            ),
-            _crypto.X509Extension(
-                b"extendedKeyUsage",
-                critical=True,
-                value=b"clientAuth,serverAuth",
-            ),
-            _crypto.X509Extension(
-                b"subjectAltName", critical=False, value=subjectAltName
-            ),
-            _crypto.X509Extension(
-                b"subjectKeyIdentifier",
-                critical=False,
-                value=b"hash",
-                subject=cert,
-            ),
-        ]
-        cert.add_extensions(extensions)
-        # subjectKeyIdentifier has to be present before adding auth ident
-        extensions = [
-            _crypto.X509Extension(
-                b"authorityKeyIdentifier",
-                critical=False,
-                value=b"issuer:always,keyid:always",
-                issuer=ca.cert,
-            )
-        ]
-        cert.add_extensions(extensions)
-        bits = cert.get_pubkey().bits()
-        cert.sign(ca.key, HASH[bits])
-        pem = _crypto.dump_certificate(_crypto.FILETYPE_PEM, cert)
-        return pem
 
     @staticmethod
     def _sign_crypto(CSR, ca, serial, not_before, not_after):
@@ -517,10 +338,10 @@ class Certificate(Base):
         assert isinstance(ca, SigningCert)
         ncert = (
             x509.CertificateBuilder()
-            .subject_name(CSR.nreq.subject)
+            .subject_name(CSR.req.subject)
             .serial_number(serial)
-            .issuer_name(ca.ncert.subject)
-            .public_key(CSR.nreq.public_key())
+            .issuer_name(ca.cert.subject)
+            .public_key(CSR.req.public_key())
             .not_valid_before(
                 not_before,
             )
@@ -544,7 +365,7 @@ class Certificate(Base):
                 critical=False,
             )
             .add_extension(
-                x509.SubjectKeyIdentifier.from_public_key(CSR.nreq.public_key()),
+                x509.SubjectKeyIdentifier.from_public_key(CSR.req.public_key()),
                 critical=False,
             )
         )
@@ -554,29 +375,29 @@ class Certificate(Base):
         #
         # ncert = ncert.add_extension(
         #     x509.AuthorityKeyIdentifier
-        #     .from_issuer_subject_key_identifier(ca.ncert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value),
+        #     .from_issuer_subject_key_identifier(ca.cert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value),
         #     critical=False
         # )
         # However, we want the Authority issuer and serial as part of the data
         # (because we have always done it that way)
         # So we have to dig that out manually:
         authid = x509.AuthorityKeyIdentifier(
-            ca.ncert.extensions.get_extension_for_class(
+            ca.cert.extensions.get_extension_for_class(
                 x509.SubjectKeyIdentifier
             ).value.digest,
-            ca.ncert.extensions.get_extension_for_class(
+            ca.cert.extensions.get_extension_for_class(
                 x509.AuthorityKeyIdentifier
             ).value.authority_cert_issuer,
-            ca.ncert.serial_number,
+            ca.cert.serial_number,
         )
         ncert = ncert.add_extension(authid, critical=False)
-        pkey = CSR.nreq.public_key()
+        pkey = CSR.req.public_key()
         nhashs = {
             1024: hashes.SHA1,
             2048: hashes.SHA256,
             4096: hashes.SHA512,
         }
-        nsigned = ncert.sign(ca.nkey, nhashs[pkey.key_size]())
+        nsigned = ncert.sign(ca.key, nhashs[pkey.key_size]())
         npem = nsigned.public_bytes(serialization.Encoding.PEM)
         return npem
 
@@ -591,21 +412,12 @@ class Certificate(Base):
         now = _datetime.datetime.now(tz=_datetime.timezone.utc)
         serial = int(uuid.uuid1())
 
-        notBefore = 0
         not_before = now
-        notAfter = int(lifetime.total_seconds())
         not_after = not_before + lifetime
 
         if backdate and ca.not_before:
-            delta = ca.not_before - now
-            notBefore = int(delta.total_seconds())
             not_before = ca.not_before
 
         # Check that our signatures become exaclty equal.
-        pem = cls._sign_openssl(CSR, ca, serial, notBefore, notAfter)
-        npem = cls._sign_crypto(CSR, ca, serial, not_before, not_after)
-        assert (
-            pem == npem
-        ), f"Mismatch\n{pem.decode('utf8')}\n  != \n{npem.decode('utf8')}"
-
+        pem = cls._sign_crypto(CSR, ca, serial, not_before, not_after)
         return cls(CSR=CSR, pem=pem)
