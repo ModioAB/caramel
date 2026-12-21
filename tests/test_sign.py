@@ -1,11 +1,6 @@
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
 from textwrap import dedent
-import unittest
-from operator import attrgetter
-from sqlalchemy import create_engine
-
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm.exc import NoResultFound
+import datetime
 
 from caramel.models import (
     CSR,
@@ -116,3 +111,61 @@ class TestCaSignatures(ModelTestCase):
         first = CSR.all()[0]
         assert first
         res = Certificate.sign(first, ca)
+        assert res.not_before > ca.not_before
+
+    def test_sign_cert_backdate(self):
+        ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
+        ca.get_ca_prefix()
+        first = CSR.all()[0]
+        assert first
+        res = Certificate.sign(first, ca, backdate=True)
+        assert res.not_before == ca.not_before
+
+    def test_sign_cert_lifetime(self):
+        ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
+        ca.get_ca_prefix()
+        first = CSR.all()[0]
+        assert first
+        diff = datetime.timedelta(hours=1)
+        res = Certificate.sign(first, ca, lifetime=diff)
+        # Need to drop the microsecond precision
+        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+
+        assert res.not_after == now + diff, f"{res.not_before!r} {now!r} {diff}"
+        assert res.not_before == now
+
+    def test_sign_cert_lifetime_and_backdate(self):
+        ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
+        ca.get_ca_prefix()
+        first = CSR.all()[0]
+        assert first
+        diff = datetime.timedelta(hours=3)
+        res = Certificate.sign(first, ca, lifetime=diff, backdate=True)
+        # Need to drop the microsecond precision
+        now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+
+        assert res.not_after == now + diff, f"{res.not_before!r} {now!r} {diff}"
+        assert res.not_before == ca.not_before
+
+    def test_sign_cert_lifetime_ranges(self):
+        ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
+        ca.get_ca_prefix()
+        first = CSR.all()[0]
+        assert first
+        for diff in [
+            # Some ranges we want to test
+            datetime.timedelta(hours=3),
+            datetime.timedelta(days=1),
+            datetime.timedelta(days=3),
+            datetime.timedelta(days=7),
+            datetime.timedelta(days=14),
+            datetime.timedelta(days=30),
+            datetime.timedelta(days=33),
+            datetime.timedelta(days=90),
+            # Why do I even allow this?
+            datetime.timedelta(days=9999),
+        ]:
+            # Need to drop the microsecond precision
+            now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+            res = Certificate.sign(first, ca, lifetime=diff)
+            assert res.not_after == now + diff, f"{res.not_before!r} {now!r} {diff}"

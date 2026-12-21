@@ -474,7 +474,7 @@ class Certificate(Base):
         return pem
 
     @staticmethod
-    def _sign_crypto(CSR, ca, serial, notBefore, notAfter):
+    def _sign_crypto(CSR, ca, serial, not_before, not_after):
         """Sign a CSR with cryptography, without care for logic about times and backdating."""
         assert isinstance(ca, SigningCert)
         ncert = (
@@ -483,8 +483,12 @@ class Certificate(Base):
             .serial_number(serial)
             .issuer_name(ca.ncert.subject)
             .public_key(CSR.nreq.public_key())
-            .not_valid_before(notBefore)
-            .not_valid_after(notAfter)
+            .not_valid_before(
+                not_before,
+            )
+            .not_valid_after(
+                not_after,
+            )
             .add_extension(
                 x509.BasicConstraints(ca=False, path_length=None), critical=True
             )
@@ -507,30 +511,34 @@ class Certificate(Base):
             )
         )
         # This was a bit hairy to get right. I am not sure this is agood idea.
+        # The recommended way is to use the subject key identifier if it
+        # exists, like this
+        #
         # ncert = ncert.add_extension(
         #     x509.AuthorityKeyIdentifier
         #     .from_issuer_subject_key_identifier(ca.ncert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value),
         #     critical=False
         # )
-        # ncert = ncert.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.ncert.public_key()), critical=False)
-        n_authid_id = ca.ncert.extensions.get_extension_for_class(
-            x509.SubjectKeyIdentifier
-        ).value.digest
-        n_authid_subj = ca.ncert.extensions.get_extension_for_class(
-            x509.AuthorityKeyIdentifier
-        ).value.authority_cert_issuer
-        n_authid = x509.AuthorityKeyIdentifier(
-            n_authid_id, n_authid_subj, ca.ncert.serial_number
+        # However, we want the Authority issuer and serial as part of the data
+        # (because we have always done it that way)
+        # So we have to dig that out manually:
+        authid = x509.AuthorityKeyIdentifier(
+            ca.ncert.extensions.get_extension_for_class(
+                x509.SubjectKeyIdentifier
+            ).value.digest,
+            ca.ncert.extensions.get_extension_for_class(
+                x509.AuthorityKeyIdentifier
+            ).value.authority_cert_issuer,
+            ca.ncert.serial_number,
         )
-        ncert = ncert.add_extension(n_authid, critical=False)
+        ncert = ncert.add_extension(authid, critical=False)
         pkey = CSR.nreq.public_key()
-        bits = pkey.key_size
         nhashs = {
             1024: hashes.SHA1,
             2048: hashes.SHA256,
             4096: hashes.SHA512,
         }
-        nsigned = ncert.sign(ca.nkey, nhashs[bits]())
+        nsigned = ncert.sign(ca.nkey, nhashs[pkey.key_size]())
         npem = nsigned.public_bytes(serialization.Encoding.PEM)
         return npem
 
@@ -543,118 +551,23 @@ class Certificate(Base):
         """
         assert isinstance(ca, SigningCert)
         now = _datetime.datetime.now(tz=_datetime.timezone.utc)
-        notAfter = int(lifetime.total_seconds())
-        # TODO: Verify that the data in DB matches csr_add rules in views.py
-
         serial = int(uuid.uuid1())
-        ncert = (
-            x509.CertificateBuilder()
-            .subject_name(CSR.nreq.subject)
-            .serial_number(serial)
-            .issuer_name(ca.ncert.subject)
-            .public_key(CSR.nreq.public_key())
-            .not_valid_before(
-                _datetime.datetime.now(_datetime.UTC),
-            )
-            .not_valid_after(
-                _datetime.datetime.now(_datetime.UTC) + lifetime,
-            )
-        )
 
-        cert = _crypto.X509()
-        cert.set_subject(CSR.req.get_subject())
-        cert.set_serial_number(serial)
-        cert.set_issuer(ca.cert.get_subject())
-        cert.set_pubkey(CSR.req.get_pubkey())
-        cert.set_version(X509_V3)
-        cert.gmtime_adj_notBefore(0)
-        cert.gmtime_adj_notAfter(notAfter)
+        notBefore = 0
+        not_before = now
+        notAfter = int(lifetime.total_seconds())
+        not_after = not_before + lifetime
+
         if backdate and ca.not_before:
             delta = ca.not_before - now
-            cert.gmtime_adj_notBefore(int(delta.total_seconds()))
-            ncert = ncert.not_before((delta.total_seconds()))
+            notBefore = int(delta.total_seconds())
+            not_before = ca.not_before
 
-        subjectAltName = bytes("DNS:" + CSR.commonname, "utf-8")
-        extensions = [
-            _crypto.X509Extension(
-                b"basicConstraints", critical=True, value=b"CA:FALSE"
-            ),
-            _crypto.X509Extension(
-                b"extendedKeyUsage",
-                critical=True,
-                value=b"clientAuth,serverAuth",
-            ),
-            _crypto.X509Extension(
-                b"subjectAltName", critical=False, value=subjectAltName
-            ),
-            _crypto.X509Extension(
-                b"subjectKeyIdentifier",
-                critical=False,
-                value=b"hash",
-                subject=cert,
-            ),
-        ]
-        ncert = ncert.add_extension(
-            x509.BasicConstraints(ca=False, path_length=None), critical=True
-        )
-        ncert = ncert.add_extension(
-            x509.ExtendedKeyUsage(
-                [
-                    x509.ExtendedKeyUsageOID.CLIENT_AUTH,
-                    x509.ExtendedKeyUsageOID.SERVER_AUTH,
-                ]
-            ),
-            critical=True,
-        )
-        ncert = ncert.add_extension(
-            x509.SubjectAlternativeName([x509.DNSName(CSR.commonname)]), critical=False
-        )
-        ncert = ncert.add_extension(
-            x509.SubjectKeyIdentifier.from_public_key(CSR.nreq.public_key()),
-            critical=False,
-        )
-        # This was a bit hairy to get right. I am not sure this is agood idea.
-        # ncert = ncert.add_extension(
-        #     x509.AuthorityKeyIdentifier
-        #     .from_issuer_subject_key_identifier(ca.ncert.extensions.get_extension_for_class(x509.SubjectKeyIdentifier).value),
-        #     critical=False
-        # )
-        # ncert = ncert.add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca.ncert.public_key()), critical=False)
-        n_authid_id = ca.ncert.extensions.get_extension_for_class(
-            x509.SubjectKeyIdentifier
-        ).value.digest
-        n_authid_subj = ca.ncert.extensions.get_extension_for_class(
-            x509.AuthorityKeyIdentifier
-        ).value.authority_cert_issuer
-        n_authid = x509.AuthorityKeyIdentifier(
-            n_authid_id, n_authid_subj, ca.ncert.serial_number
-        )
-        ncert = ncert.add_extension(n_authid, critical=False)
-        pkey = CSR.nreq.public_key()
-        bits = pkey.key_size
-        nhashs = {
-            1024: hashes.SHA1,
-            2048: hashes.SHA256,
-            4096: hashes.SHA512,
-        }
-        nsigned = ncert.sign(ca.nkey, nhashs[bits]())
-
-        cert.add_extensions(extensions)
-        # subjectKeyIdentifier has to be present before adding auth ident
-        extensions = [
-            _crypto.X509Extension(
-                b"authorityKeyIdentifier",
-                critical=False,
-                value=b"issuer:always,keyid:always",
-                issuer=ca.cert,
-            )
-        ]
-        cert.add_extensions(extensions)
-        bits = cert.get_pubkey().bits()
-        cert.sign(ca.key, HASH[bits])
-        pem = _crypto.dump_certificate(_crypto.FILETYPE_PEM, cert)
-        npem = nsigned.public_bytes(serialization.Encoding.PEM)
+        # Check that our signatures become exaclty equal.
+        pem = cls._sign_openssl(CSR, ca, serial, notBefore, notAfter)
+        npem = cls._sign_crypto(CSR, ca, serial, not_before, not_after)
         assert (
             pem == npem
         ), f"Mismatch\n{pem.decode('utf8')}\n  != \n{npem.decode('utf8')}"
+
         return cls(CSR=CSR, pem=pem)
