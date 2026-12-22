@@ -171,8 +171,8 @@ class TestCaSignatures(ModelTestCase):
             assert res.not_after == now + diff, f"{res.not_before!r} {now!r} {diff}"
 
 
-    def test_mlkem_req(self):
-        mlkem = fixtures.CSRData.mlkem()
-        mlkem.save()
+    def test_mldsa_req(self):
+        mldsa = fixtures.CSRData.mldsa()
+        mldsa.save()
         ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
         res = Certificate.sign(mlkem, ca)
