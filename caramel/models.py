@@ -76,7 +76,9 @@ register(DBSession)
 
 
 @as_declarative()
-class Base(object):
+class Base:
+    __name__: str
+
     @declared_attr  # type: ignore
     def __tablename__(cls) -> str:  # pylint: disable=no-self-argument
         return cls.__name__.lower()  # pylint: disable=no-member

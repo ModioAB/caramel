@@ -1,6 +1,7 @@
 #! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
 """tests.test_config contains the unittests for caramel.config"""
+
 import argparse
 import logging
 import unittest
