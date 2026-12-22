@@ -8,7 +8,7 @@ from caramel.models import (
     Certificate,
 )
 
-from . import ModelTestCase
+from . import ModelTestCase, fixtures
 
 
 class TestCaSignatures(ModelTestCase):
@@ -169,3 +169,10 @@ class TestCaSignatures(ModelTestCase):
             now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
             res = Certificate.sign(first, ca, lifetime=diff)
             assert res.not_after == now + diff, f"{res.not_before!r} {now!r} {diff}"
+
+
+    def test_mlkem_req(self):
+        mlkem = fixtures.CSRData.mlkem()
+        mlkem.save()
+        ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
+        res = Certificate.sign(mlkem, ca)
