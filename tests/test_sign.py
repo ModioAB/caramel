@@ -175,4 +175,4 @@ class TestCaSignatures(ModelTestCase):
         mldsa = fixtures.CSRData.mldsa()
         mldsa.save()
         ca = SigningCert(self.TEST_CA_CERT, self.TEST_CA_KEY)
-        res = Certificate.sign(mlkem, ca)
+        res = Certificate.sign(mldsa, ca)
