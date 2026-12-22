@@ -229,7 +229,7 @@ def example_mldsa_csr() -> x509.CertificateSigningRequest:
                     x509.NameAttribute(
                         NameOID.ORGANIZATIONAL_UNIT_NAME, "Example Dept"
                     ),
-                    x509.NameAttribute(NameOID.COMMON_NAME, "mlkem.example.com"),
+                    x509.NameAttribute(NameOID.COMMON_NAME, "mldsa.example.com"),
                 ]
             )
         )
