@@ -361,7 +361,7 @@ class CSRData(object):
 
     mldsa = CSRFixture(
         orgunit="Example Dept",
-        commonname="mlkem.example.com",
+        commonname="mldsa.example.com",
         pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIPETCCBYcCAQAwSjEVMBMGA1UECgwMRXhhbXBsZSBpbmMuMRUwEwYDVQQLDAxF
