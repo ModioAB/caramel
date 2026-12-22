@@ -359,7 +359,7 @@ class CSRData(object):
         ),
     )
 
-    mlkem = CSRFixture(
+    mldsa = CSRFixture(
         orgunit="Example Dept",
         commonname="mlkem.example.com",
         pem=dedent("""\
