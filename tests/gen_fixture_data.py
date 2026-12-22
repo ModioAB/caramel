@@ -315,8 +315,8 @@ def main() -> None:
     with Path("mldsa.example.com.csr.pem").open("wb") as f:
         f.write(csr.public_bytes(serialization.Encoding.PEM))
 
-    crt = example_mlkem_crt(csr, ca_cert, ca_key)
-    with Path("mlkem.example.com.crt.pem").open("wb") as f:
+    crt = example_mldsa_crt(csr, ca_cert, ca_key)
+    with Path("mldsa.example.com.crt.pem").open("wb") as f:
         f.write(crt.public_bytes(serialization.Encoding.PEM))
 
 if __name__ == "__main__":
