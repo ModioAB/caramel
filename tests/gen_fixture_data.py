@@ -218,7 +218,7 @@ def example_bar_csr() -> x509.CertificateSigningRequest:
     return csr
 
 
-def example_mlkem_csr() -> x509.CertificateSigningRequest:
+def example_mldsa_csr() -> x509.CertificateSigningRequest:
     key = ensure_test_mlkey()
     csr = (
         x509.CertificateSigningRequestBuilder()
