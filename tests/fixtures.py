@@ -1,6 +1,6 @@
 #! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, UTC
 from hashlib import sha256
 from itertools import zip_longest
 from operator import attrgetter
@@ -10,7 +10,7 @@ from caramel import models, views
 
 day = timedelta(days=1)
 year = 365 * day  # close enough
-now = datetime.now()
+now = datetime.now(UTC).replace(tzinfo=None)
 
 
 class defaultproperty(object):
@@ -125,73 +125,69 @@ subject_prefix = (
 
 class CertificateData(object):
     initial = CertificateFixture(
+        # foo.example.com
         not_before=now - 2 * year,
         not_after=now + 2 * year,
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE-----
-            MIIEVDCCAjygAwIBAgIBZTANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtDYXJh
+            MIIEIzCCAgugAwIBAgIBZTANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtDYXJh
             bWVsIFNpZ25pbmcgQ2VydGlmaWNhdGUwHhcNMTQwODA4MTM0NDA0WhcNMTQxMDA4
             MTM0NDA0WjAaMRgwFgYDVQQDDA9mb28uZXhhbXBsZS5jb20wggEiMA0GCSqGSIb3
-            DQEBAQUAA4IBDwAwggEKAoIBAQC+UOYhTExyWQL/mPzxvkd4xzju9Gcoxu5WZxxP
-            +FjvsCKXkdMdzyTGYuaOulsRqyNmc8N73KJa9rlajIxdtR7duBwzX6Ddx2MmOLVL
-            Q95X0jzdYR9iv6NX+bdYnoFUuzFt6N6Tf6OFS7IGiCeYqN7JTzTwlseJ7O4ozdsk
-            vNlw7Cybb5RjqJQ/TRDSDWp1Fuq7FXanM+9Eaok0xqGty1TdMiEsCK8t7w3F1gd3
-            bt48hld7cfe+OqdPxFLLtXv6wVM8EzcFYmwBGx7avXVS8aOsN6Oc3FZBfW0Fi0XD
-            S6YO7WSzsRqciXolv/zPIvc1g6z5RkIPlgUaCtAdNBWkDG0hAgMBAAGjgZgwgZUw
-            DAYDVR0TAQH/BAIwADAWBgNVHSUBAf8EDDAKBggrBgEFBQcDAjAdBgNVHQ4EFgQU
-            79OVse0vdmb3VW6T9P7haHDOrhEwTgYDVR0jBEcwRYAUt9UtYpijdgeh1fObZHE4
-            EBJPROGhKqQoMCYxJDAiBgNVBAMMG0NhcmFtZWwgU2lnbmluZyBDZXJ0aWZpY2F0
-            ZYIBADANBgkqhkiG9w0BAQsFAAOCAgEAN8oppVaZlklLmvD1OfG0jf7SwWa03x6L
-            Ej7xh0EbCeTZXNCmJNjiPpYG57Lf7OlXit9u1aJUQ5VXpUDmv1njb0jnB3EJBWf/
-            Y2KZbRYgXCpMUXxmfLrntULHAn/M3RLNi1ovwisiBqAU5/SZLcRq26Uwb8ygT0K7
-            OA80JqjVzv53nKdUmDR0mopiWiU8c5BTi0R5+Q9vGov+DBcmrgatIHrtiXG8exGK
-            m/DHZMAA93Vv/nh6GUe9uWI4mDhhLRSrdfkHoTPDqrFHIdH4OC+ljlPDRNhpkWAt
-            FIzejEk5pqyqnAW4HHWM13vtOpddnXea+1y6PCX/9InAP5Tl1HMcq7BOgQa+EyPN
-            NdzIRtdRnhtncMJUTCJpm2QEH09aPM3411tFpG3nZ6eTvo5f6oZS+epBVwNVqFXm
-            xTbIEnBFnVBhQh2mXgJJsac2Oy8KGyBnVvGn6FKB6slrBjcIWKg+CDyiXMjwKhk5
-            bjUvUdML4uWoGqdJfl+S+f+8m6S6F276p/uLI8Kb0NaE+z+LFRp2wrrC7DW65R+W
-            eMdFWSu/IZZkoEaTrOeaqmLtQQt/4s66KKNOddftt+uLEMjce7foYQHo+qx9RI/1
-            n4rH2rFn8rcQwSaRyE9NcOpirCur43MR42+LAfZq5s9j7CuQJTw6G0wvCHGqRIQ9
-            X1qbQOxg6ig=
+            DQEBAQUAA4IBDwAwggEKAoIBAQDQIq+kBWpPmS/fIc9d1XiPL3aUf98VKPn/Kjb0
+            bb1udFPW1Dwkv1rgCnfNyPJUiFIxeaTeI4GnKHVcAUB5mJ33PN6548SXo2ba2ZDd
+            HbgGtkbfg227yTgaWHzW7qsw5qzO1xMUQMe5DG0IGvl1nvSj726Epva6aqYH7X6+
+            siFn1bIR6fMPKROxX1PzfTUjRIA6qjtJFO/8OpU446r3Gz28TgDdxq/0Z9q9LB/S
+            eb3cvLmaL9XIpfSvpi0m1WLVo8i7OG3BW/pSZxtMo6HZ3y1fLQosdI+0iJqAJdbm
+            7EPKC8jfJkg7Z6Ab/uUKYvtfBEHc1nqHbM9wfH+ezX6lhRAJAgMBAAGjaDBmMAwG
+            A1UdEwEB/wQCMAAwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwIwHQYDVR0OBBYEFEeH
+            HEwkWEyn2gVvvae3oBUg3eOOMB8GA1UdIwQYMBaAFGS94r2f0TR9pK/8S5wtVqns
+            6GNQMA0GCSqGSIb3DQEBCwUAA4ICAQBm02wG8nmtTYbH0pDTcV9CGASg4JPIZ7NJ
+            putKzyuT1J07Q1XFkBB69dTSGpVXh2AgWnHu+MAZh/PYo9hNDiZaRfkbCdUoxgHA
+            KKBt/xbuHJ+XoyVO5HVYJSH03UNc04Ocrb93yEZkZ9uctP/z/kDgQOgF70kcf4Wh
+            2WXJEOlBh6inxNPDWqx1kDq7JNEyhu4hbA13cO5GUkhi3hPcgbZOMf1gyyBlCb/E
+            rqcqrD07KomOat4aE6HbvcazDjeepaz2WW/SAcFEoUBUhIUIYO6FZKBPmzbFVbLL
+            dhR2qaFLZA3aM1PeL0Bfj7kFdVUhkazqNY4d+TpIlm8s59I+yv8l/cVUiF2mfh6I
+            kZBrOmidWQ4r6QThH5kc9UWAXZlQIcLAtWz++yRVcV8Duhg9zYzKQs8j3lICjS7j
+            dJzKAqt8lGAzDmoZsoqC3A7q0VUPiHGDQVjQr0KwdNnWzDm8ANv7W+MN0Od2vuNd
+            gnAxP04cMrtmBFYIMJqqAM5sUv2/vJZDjDAFtxxiQm8WxGPyK+mdUxYPDWePsqDD
+            MxoIY3gcJrhRqIeY0rTqgGnzQj5BEi2iIWaYG6dDezyGM9QgUpLyBQjccpE635uZ
+            BtLGMB6bGjCC+1S+e/KhkqRVRwP8KWkPoBU4rSzZkCazoRmxTiVGbWJsv4ctX4DW
+            1OMkGrh5pw==
             -----END CERTIFICATE-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
+    # spam.example.com
     expired = CertificateFixture(
         not_before=initial.not_before,
         not_after=now - 1 * day,
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE-----
-            MIIEVTCCAj2gAwIBAgIBaDANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtDYXJh
-            bWVsIFNpZ25pbmcgQ2VydGlmaWNhdGUwHhcNMTQwODA4MTM1OTUxWhcNMTQxMDA4
-            MTM1OTUxWjAbMRkwFwYDVQQDDBBzcGFtLmV4YW1wbGUuY29tMIIBIjANBgkqhkiG
-            9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnrzJ2qNhyIiCZvikFvPr0iEfzf27kTfHN+13
-            7bGuTAzmXFFrajz9K+leYcZR4sCPPRI8QjEUSYcngP1LKUrgzUSldjPrQGLsmx+8
-            gLdi2JN1kPu6uMT97uB1RDKQpIMHGuV4mJKJku3sh6DJvQMjuMv8xOUXHtCw9jjc
-            6CLI9zeEZfM1RXsmRVxLx8HuwlF8ZNRjPGn5lEGIxTORpF1Mef5eTnGIg2kxwj8F
-            5aJP4ei9XS6gbYSFZekruT9Ivh41x4FYmx4bcGQfuIu+cG+XI3xGoNrm/IKMguMQ
-            vwjBj2XnLHzskR5mz9YSLd9vi1nHl7b5u9GDtpmliNOvehaxjQIDAQABo4GYMIGV
-            MAwGA1UdEwEB/wQCMAAwFgYDVR0lAQH/BAwwCgYIKwYBBQUHAwIwHQYDVR0OBBYE
-            FH/tkDyXntmyru3UFyYTO6UTOwjuME4GA1UdIwRHMEWAFLfVLWKYo3YHodXzm2Rx
-            OBAST0ThoSqkKDAmMSQwIgYDVQQDDBtDYXJhbWVsIFNpZ25pbmcgQ2VydGlmaWNh
-            dGWCAQAwDQYJKoZIhvcNAQELBQADggIBAD4r7SEyD6A61ORVjHHpw+5nZuaIf3Xs
-            nZakE5I+wm/ZsVmWO3iOjAKdL2HartlDqGAvX5/w/sEoOkrpr48R7Uolm4ojYD2B
-            Etxb4p9PDHmgT9Sc8nE2hOh8FdIUiGVLRJOuCmZqgk+EBIwB0zJQjREXHVZaN4dS
-            wNNQGz46Vd2b6e4iRCJdgfOd2tuJi/WtvQORJkJ+HeTwLcN9LYY6d1bgups970DP
-            Ve3QzxowNaRdX4SNtTmWs2BqcpYJV/Bx+q5r5CxhuDs5Jyvfmh9K7ux8z8Rv9THm
-            UPJSXahBKLIYI8BYotXB9vpHvgWd15Opa3g+MV1Ego7KDKvdirTKnIcvafAi47vo
-            kpAussllmvGr3wjDrGLlvbyBbbg44MpTzZrWspAjm9t0XFwkDDZGjY9l1zzqolDa
-            KXbDda3LApBjWOr2QxsiwuOcemeekyiYusx5O4NqWJhGRVluvLpo5FWvuGZfoTCG
-            X9QYUVrbsvhMMZR0VQDkJ7zfqbA8HvZ72qRpkC3MkOKDo4Ve9PffRjK+bamZM38I
-            rvKws1E0w1WI1cK8ypefZhF8BiC/KUFMBw3bQAUQqdubv4eN81IX0PjnpfH+7wwA
-            7CRL6mRM5+q4ICfesXzUXpPYjgD2UexIjSJNoYjiu3aKpjwvrZ88t8hPR46Uac7E
-            5yvm61Agw/Tg
+            MIIEJDCCAgygAwIBAgIBZTANBgkqhkiG9w0BAQsFADAmMSQwIgYDVQQDDBtDYXJh
+            bWVsIFNpZ25pbmcgQ2VydGlmaWNhdGUwHhcNMTQwODA4MTM0NDA0WhcNMTQxMDA4
+            MTM0NDA0WjAbMRkwFwYDVQQDDBBzcGFtLmV4YW1wbGUuY29tMIIBIjANBgkqhkiG
+            9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0CKvpAVqT5kv3yHPXdV4jy92lH/fFSj5/yo2
+            9G29bnRT1tQ8JL9a4Ap3zcjyVIhSMXmk3iOBpyh1XAFAeZid9zzeuePEl6Nm2tmQ
+            3R24BrZG34Ntu8k4Glh81u6rMOasztcTFEDHuQxtCBr5dZ70o+9uhKb2umqmB+1+
+            vrIhZ9WyEenzDykTsV9T8301I0SAOqo7SRTv/DqVOOOq9xs9vE4A3cav9GfavSwf
+            0nm93Ly5mi/VyKX0r6YtJtVi1aPIuzhtwVv6UmcbTKOh2d8tXy0KLHSPtIiagCXW
+            5uxDygvI3yZIO2egG/7lCmL7XwRB3NZ6h2zPcHx/ns1+pYUQCQIDAQABo2gwZjAM
+            BgNVHRMBAf8EAjAAMBYGA1UdJQEB/wQMMAoGCCsGAQUFBwMCMB0GA1UdDgQWBBRH
+            hxxMJFhMp9oFb72nt6AVIN3jjjAfBgNVHSMEGDAWgBRkveK9n9E0faSv/EucLVap
+            7OhjUDANBgkqhkiG9w0BAQsFAAOCAgEAH2xX0pTsn8fJs8WhZcBoqP55EvC3kncX
+            CAwi/Hl12ivb1XmmxC9/ItBrctDkIMftDpcIu0tFfBb3/TqUBA2nVxvxyczOLGlG
+            vJ/JLOKYVsQ8iKx/AFUuGZAWPIwYpVI06XcvioDblvKQyvxdhBArB5ZKVLA7Fbpb
+            GAAcKqYJkAal5qeGsDfdmv67WYVW4JGrHEbUqiJf+TBcH32wrwdVs/4zYha1VGGo
+            CSxGocXE6NBh5rOm/7k3OI3OWSsKyOwLAo/ntm6cIHC3YhoyslY2EYCCz1oveGxD
+            Yp6jutLPfzj1XASFH/Hyr8j2CaQ9T6w54u4ekKA5Xpi9szEcbdIKL66nx/w2cmci
+            xYMDIof3EywAYXdovfldZ9ds5mGgLA3n/6XC0nJLFsd+vhJ49SUb4YhjNVJbk8uU
+            H2JOiad8LKZNqHRv1iNVMFJiUCenOIdpXrW5zLS74YBlDR47OQdgln/2sAx9Ldhs
+            IEpThZS4d7fYukM9Qv8exb6Q6Cirmh/UsOs9j0M+nodeuFzP9B7XGL8ehmyQcsyG
+            cfOkIweFiUA+DuGlSnwYttMkOtED1D7Bw5Mrediy+5qse+MO4PcKgcZ/tvvHIv0i
+            vHAXmtGrIp0aK8CiF+cINjwFeSFgx1iqD1e7/GRQWwAu0Dutf2BytaeqIu28BBn9
+            4DWZtkC5DKI=
             -----END CERTIFICATE-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     ca_cert = CertificateFixture(
@@ -211,8 +207,7 @@ class CertificateData(object):
             ("L", "Norrköping"),
             ("O", "Muppar AB"),
         ),
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE-----
             MIIGwDCCBKigAwIBAgIRAJSEOECNQRHkq2SMiaXBGsIwDQYJKoZIhvcNAQENBQAw
             gY4xCzAJBgNVBAYTAlNFMRcwFQYDVQQIDA7DlnN0ZXJnw7Z0bGFuZDEUMBIGA1UE
@@ -252,8 +247,7 @@ class CertificateData(object):
             EybN1zenahQmhX4ljI5OSMYBP3gpkRu2HvP5SOwN28QHq2+mgCFxzdfdtiWoJ8a0
             7eLmmg==
             -----END CERTIFICATE-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
     # FIXME: add more certificates here, once we have something to test.
 
@@ -274,28 +268,24 @@ class CSRData(object):
     initial = CSRFixture(
         orgunit="Example Dept",
         commonname="foo.example.com",
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
-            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
+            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
-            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
+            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
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode(
-            "utf8"
-        ),  # py3 dedent can't handle bytes
+            """).encode("utf8"),  # py3 dedent can't handle bytes
         subject_components=(
             ("O", "Example inc."),
             ("OU", "Example Dept"),
@@ -313,28 +303,24 @@ class CSRData(object):
     with_expired_cert = CSRFixture(
         orgunit="Example Dept",
         commonname="spam.example.com",
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
-            MIICjjCCAXYCAQIwSTEVMBMGA1UECgwMRXhhbXBsZSBpbmMuMRUwEwYDVQQLDAxF
+            MIICjjCCAXYCAQAwSTEVMBMGA1UECgwMRXhhbXBsZSBpbmMuMRUwEwYDVQQLDAxF
             eGFtcGxlIERlcHQxGTAXBgNVBAMMEHNwYW0uZXhhbXBsZS5jb20wggEiMA0GCSqG
-            SIb3DQEBAQUAA4IBDwAwggEKAoIBAQCevMnao2HIiIJm+KQW8+vSIR/N/buRN8c3
-            7Xftsa5MDOZcUWtqPP0r6V5hxlHiwI89EjxCMRRJhyeA/UspSuDNRKV2M+tAYuyb
-            H7yAt2LYk3WQ+7q4xP3u4HVEMpCkgwca5XiYkomS7eyHoMm9AyO4y/zE5Rce0LD2
-            ONzoIsj3N4Rl8zVFeyZFXEvHwe7CUXxk1GM8afmUQYjFM5GkXUx5/l5OcYiDaTHC
-            PwXlok/h6L1dLqBthIVl6Su5P0i+HjXHgVibHhtwZB+4i75wb5cjfEag2ub8goyC
-            4xC/CMGPZecsfOyRHmbP1hIt32+LWceXtvm70YO2maWI0696FrGNAgMBAAGgADAN
-            BgkqhkiG9w0BAQsFAAOCAQEAf5SnEDewYNy4bu1bwga2alawbr+BQpysl/h53/aJ
-            woJakG3E3+jSyAQ6Bu/j+YY+hTMbNX/sOyWMexS6w6HryQ6i/xvFZqhgN5ap/I6M
-            k7V13j1LyxcTtlD773ikWq7F/+H76FgTAoE4oUmNvptej/C5eW5A1N150vMeecY/
-            0nHIV+eXaZTCbg7UKr1xmR3tdu3DNnFC/BfaVv+Ul7s974k4g53ejLCvnCjMGVS3
-            oQN1HuxKCScUJ9Vtr0dnBLGAf62vAqv5yZYhl9Qnt5EJ9OtspWm0e8FwTjNmoA/z
-            qnvUxskzM2ItxVV9oa9YDTid0GbJvF67QJQyVIO0Vz4uwg==
+            SIb3DQEBAQUAA4IBDwAwggEKAoIBAQDQIq+kBWpPmS/fIc9d1XiPL3aUf98VKPn/
+            Kjb0bb1udFPW1Dwkv1rgCnfNyPJUiFIxeaTeI4GnKHVcAUB5mJ33PN6548SXo2ba
+            2ZDdHbgGtkbfg227yTgaWHzW7qsw5qzO1xMUQMe5DG0IGvl1nvSj726Epva6aqYH
+            7X6+siFn1bIR6fMPKROxX1PzfTUjRIA6qjtJFO/8OpU446r3Gz28TgDdxq/0Z9q9
+            LB/Seb3cvLmaL9XIpfSvpi0m1WLVo8i7OG3BW/pSZxtMo6HZ3y1fLQosdI+0iJqA
+            Jdbm7EPKC8jfJkg7Z6Ab/uUKYvtfBEHc1nqHbM9wfH+ezX6lhRAJAgMBAAGgADAN
+            BgkqhkiG9w0BAQsFAAOCAQEAB0wy4RdPAQypDKTxWPAm8EyAfPISzoITRl4GglxE
+            5fkgH31x5oOOLAHb01/aPOYEgaHG0GBmZ0YW+pRw0G0N3nkMVsI4Am/vU38fqH0W
+            He56rOWKmtwbyzekQqxAarmBOj29+freDdDmc6zl5wc5MzCp23e4x4LogFD2PUbq
+            YRyDeUVE73e3A3E9eI9wP+SJZVGMtHQsTfbHEaMP4heoe22s5xWyHTmvJwfDvwVu
+            s+rBffAC73dZ2spdsh7bA9xjrYP6A+0wod58zr0z8CbUeOB/efecmD2c2phenY1o
+            7i+UVUdMknYH3Kv6bnOAe4wrwBk5/rfN/UDhi7KUPpjPCA==
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode(
-            "utf8"
-        ),  # py3 dedent can't handle bytes
+            """).encode("utf8"),  # py3 dedent can't handle bytes
         subject_components=(
             ("O", "Example inc."),
             ("OU", "Example Dept"),
@@ -348,26 +334,24 @@ class CSRData(object):
     good = CSRFixture(
         orgunit="Example Dept",
         commonname="bar.example.com",
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
-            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
+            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
-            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
+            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
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
         subject_components=(
             ("O", "Example inc."),
             ("OU", "Example Dept"),
@@ -376,8 +360,7 @@ class CSRData(object):
     )
 
     bad_signature = CSRFixture(  # `good` with the subject of `initial`
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIBAjCBrQIBADBIMRUwEwYDVQQKDAxFeGFtcGxlIGluYy4xFTATBgNVBAsMDEV4
             YW1wbGUgRGVwdDEYMBYGA1UEAwwPZm9vLmV4YW1wbGUuY29tMFwwDQYJKoZIhvcN
@@ -386,25 +369,21 @@ class CSRData(object):
             BQUAA0EAcsrzTdYBqlbq/JQaMSEoi64NmoxiC8GGzOaKlTxqRc7PKb+T1wN94PxJ
             faXw8kA8p0E6hmwFAE9QVkuTKvP/eg==
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     truncated = CSRFixture(
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIBAjCBrQIBADBIMRUwEwYDVQQKDAxFeGFtcGxlIGluYy4xFTATBgNVBAsMDEV4
             YW1wbGUgRGVwdDEYMBYGA1UEAwwPYmFyLmV4YW1wbGUuY29tMFwwDQYJKoZIhvcN
             AQEBBQADSwAwSAJBAKk2sD6xi/gfO3TVnoGMhUmkPDD17/qYzEvDdw/kponLTdNF
             asGx1//giKSBqBpUFt+KTz3NofK9Pf2qWWDxyUECAwEAAaAAMA0GCSqGSIb3DQEB
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     trailing_content = CSRFixture(
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIBAjCBrQIBADBIMRUwEwYDVQQKDAxFeGFtcGxlIGluYy4xFTATBgNVBAsMDEV4
             YW1wbGUgRGVwdDEYMBYGA1UEAwwPYmFyLmV4YW1wbGUuY29tMFwwDQYJKoZIhvcN
@@ -417,13 +396,11 @@ class CSRData(object):
             bar
             baz
             quux
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     leading_content = CSRFixture(
-        pem=dedent(
-            """\
+        pem=dedent("""\
             foo
             bar
             baz
@@ -436,13 +413,11 @@ class CSRData(object):
             BQUAA0EAcsrzTdYBqlbq/JQaMSEoi64NmoxiC8GGzOaKlTxqRc7PKb+T1wN94PxJ
             faXw8kA8p0E6hmwFAE9QVkuTKvP/eg==
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     multi_request = CSRFixture(
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIBAjCBrQIBADBIMRUwEwYDVQQKDAxFeGFtcGxlIGluYy4xFTATBgNVBAsMDEV4
             YW1wbGUgRGVwdDEYMBYGA1UEAwwPZm9vLmV4YW1wbGUuY29tMFwwDQYJKoZIhvcN
@@ -459,13 +434,11 @@ class CSRData(object):
             BQUAA0EAcsrzTdYBqlbq/JQaMSEoi64NmoxiC8GGzOaKlTxqRc7PKb+T1wN94PxJ
             faXw8kA8p0E6hmwFAE9QVkuTKvP/eg==
             -----END CERTIFICATE REQUEST-----
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     not_pem = CSRFixture(
-        pem=dedent(
-            """\
+        pem=dedent("""\
             Egg and Bacon
             Egg, Sausage and Bacon
             Egg and Spam
@@ -476,8 +449,7 @@ class CSRData(object):
             Spam, Spam, Spam, Egg and Spam
             Spam, Spam, Spam, Spam, Spam, Spam, Baked Beans,
                 Spam, Spam, Spam and Spam
-            """
-        ).encode("utf8"),
+            """).encode("utf8"),
     )
 
     empty = CSRFixture(pem=b"")
@@ -487,8 +459,7 @@ class CSRData(object):
     bad_subject = CSRFixture(
         orgunit="Example test dept.",
         commonname="baz.example.com",
-        pem=dedent(
-            """\
+        pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIBCDCBswIBADBOMRUwEwYDVQQKDAxFeGFtcGxlIGluYy4xGzAZBgNVBAsMEkV4
             YW1wbGUgdGVzdCBkZXB0LjEYMBYGA1UEAwwPYmF6LmV4YW1wbGUuY29tMFwwDQYJ
@@ -497,8 +468,7 @@ class CSRData(object):
             SIb3DQEBBQUAA0EAhriivXQYFbdc8QrnDjwVCX8ZGXiGKQEC66LceWDdvOy+mDu8
             gi+L6IgnptU8VmEowAPp0veIH1MWJrnGdp7M0g==
             -----END CERTIFICATE REQUEST-----
-        """
-        ).encode("utf-8"),
+        """).encode("utf-8"),
         subject_components=(
             ("O", "Example inc."),
             ("OU", "Example test dept."),

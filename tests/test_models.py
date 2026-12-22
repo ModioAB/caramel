@@ -1,4 +1,3 @@
-#! /usr/bin/env python
 # vim: expandtab shiftwidth=4 softtabstop=4 tabstop=17 filetype=python :
 
 import unittest
@@ -67,10 +66,9 @@ class TestGetCAPrefix(unittest.TestCase):
         pass
 
     def test_blank_file(self):
-        import OpenSSL
 
-        with self.assertRaises(OpenSSL.crypto.Error):
-            SigningCert("")
+        with self.assertRaises(ValueError):
+            SigningCert(b"")
 
     def test_valid_cert(self):
         ca = SigningCert(fixtures.CertificateData.ca_cert.pem)

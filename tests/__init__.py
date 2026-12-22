@@ -3,6 +3,7 @@
 import unittest
 from itertools import zip_longest
 
+from sqlalchemy import create_engine
 import transaction
 
 from caramel.models import (
@@ -19,10 +20,10 @@ class ModelTestCase(unittest.TestCase):
         super(ModelTestCase, cls).setUpClass()
         # Clear existing session, if any.
         DBSession.remove()
-        from sqlalchemy import create_engine
-
-        engine = create_engine("sqlite://")
-        init_session(engine, create=True)
+        if hasattr(cls, "engine"):
+            cls.engine.dispose()
+        cls.engine = create_engine("sqlite://")
+        init_session(cls.engine, create=True)
         with transaction.manager:
             csr = fixtures.CSRData.initial()
             csr.save()

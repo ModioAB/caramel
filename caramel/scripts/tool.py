@@ -109,7 +109,7 @@ def print_list():
 
 def calc_lifetime(lifetime=relativedelta(hours=24)):
     """Calculate lifetime of certificate."""
-    now = datetime.datetime.utcnow()
+    now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
     future = now + lifetime
     return future - now
 
@@ -163,10 +163,12 @@ def csr_sign(csr_id, ca_cert, timedelta, backdate):
 
         cert = csr.certificates.first()
         if cert:
-            today = datetime.datetime.utcnow()
+            today = datetime.datetime.now(datetime.UTC)
             cur_lifetime = cert.not_after - cert.not_before
             # Cert hasn't expired, and currently has longer lifetime
-            if (cert.not_after > today) and (cur_lifetime > timedelta):
+            if (cert.not_after.replace(tzinfo=datetime.UTC) > today) and (
+                cur_lifetime > timedelta
+            ):
                 msg = (
                     "Currently has a valid certificate with {} lifetime, "
                     "new certificate would have {} lifetime. \n"
