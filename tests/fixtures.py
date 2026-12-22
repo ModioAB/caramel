@@ -365,7 +365,7 @@ class CSRData(object):
         pem=dedent("""\
             -----BEGIN CERTIFICATE REQUEST-----
             MIIPETCCBYcCAQAwSjEVMBMGA1UECgwMRXhhbXBsZSBpbmMuMRUwEwYDVQQLDAxF
-            eGFtcGxlIERlcHQxGjAYBgNVBAMMEW1sa2VtLmV4YW1wbGUuY29tMIIFMjALBglg
+            eGFtcGxlIERlcHQxGjAYBgNVBAMMEW1sZHNhLmV4YW1wbGUuY29tMIIFMjALBglg
             hkgBZQMEAxEDggUhAFKxuVPLBTEKkuRYYbpC3BOq2lfksuTxll6ObLU9drWyx3KL
             mYRLorhe1Wuf0DG5qXLFB9OZoQCqPpik3o5Mhk7T++trjXJgzE2BLrqcBSrYT+MX
             TvzkedwAPBKggKOtLqTDJNQYHQWJmH8e4ghMA5edeMTkGkv7G6OUMo2/ty88ENfm
