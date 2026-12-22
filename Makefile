@@ -43,10 +43,10 @@ $(PYTHON3):
 	@$(BLR)
 
 
-#Install the project via setup.py
+#Install the project via pyproject.toml
 .PHONY: venv-install
 venv-install: $(CARAMEL_TOOL)
-$(CARAMEL_TOOL): $(PYTHON3) setup.py
+$(CARAMEL_TOOL): $(PYTHON3) pyproject.toml
 	@$(BOLD); echo "Install caramel and its dependencies in venv: $(VENV)";\
 	$(BLR);
 	$(VENV)/bin/python3 -m pip install -e .
