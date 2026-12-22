@@ -311,8 +311,8 @@ def main() -> None:
     with Path("bar.example.com.csr.pem").open("wb") as f:
         f.write(csr.public_bytes(serialization.Encoding.PEM))
 
-    csr = example_mlkem_csr()
-    with Path("mlkem.example.com.csr.pem").open("wb") as f:
+    csr = example_mldsa_csr()
+    with Path("mldsa.example.com.csr.pem").open("wb") as f:
         f.write(csr.public_bytes(serialization.Encoding.PEM))
 
     crt = example_mlkem_crt(csr, ca_cert, ca_key)
