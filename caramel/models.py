@@ -276,6 +276,8 @@ class AccessLog(Base):
         return "<{0.__class__.__name__} id={0.id}>".format(self)
 
 
+
+
 class Certificate(Base):
     pem: _orm.Mapped[bytes] = _sa.Column(_sa.LargeBinary, nullable=False)
     # XXX: not_after might be enough
@@ -324,6 +326,11 @@ class Certificate(Base):
     def __repr__(self) -> str:
         return "<{0.__class__.__name__} id={0.id}>".format(self)
 
+    @staticmethod
+    def pick_hash(
+        pkey: _rsa.RSAPublicKey |  _mldsa.MLDSA44PublicKey | _mldsa.MLDSA65PublicKey | _mldsa.MLDSA87PublicKey
+    ) -> hashes.SHA224 | hashes.SHA224 | hashes.SHA512 | None:
+         """Pick a suitable hash for the key size."""
     @staticmethod
     def _sign_crypto(
         CSR: CSR,
@@ -390,17 +397,25 @@ class Certificate(Base):
         )
         ncert = ncert.add_extension(authid, critical=False)
         pkey = CSR.req.public_key()
+
         # Sha1 used to be default for 1024 keys, but that is invalid according
         # to upstream cryptography
         hsh: hashes.SHA256 | hashes.SHA224 | hashes.SHA512
-        if pkey.key_size == 1024:
-            hsh = hashes.SHA224()
-        elif pkey.key_size == 2048:
-            hsh = hashes.SHA256()
-        elif pkey.key_size == 4096:
+        if isinstance(pkey, _rsa.RSAPublicKey):
+            if pkey.key_size == 1024:
+                hsh = hashes.SHA224()
+            elif pkey.key_size == 2048:
+                hsh = hashes.SHA256()
+            elif pkey.key_size == 2072:
+                hsh = hashes.SHA512()
+            elif pkey.key_size == 4096:
+                hsh = hashes.SHA512()
+            else:
+                raise ValueError("Unsupported key size")
+        elif isinstance(pkey, (_mldsa.MLDSA44PublicKey | _mldsa.MLDSA65PublicKey | _mldsa.MLDSA87PublicKey)):
+            # Assume higher securty and use SHA512.
             hsh = hashes.SHA512()
-        else:
-            raise ValueError("Unsupported key size")
+
         nsigned = ncert.sign(ca.key, hsh)
         npem = nsigned.public_bytes(serialization.Encoding.PEM)
         return npem
