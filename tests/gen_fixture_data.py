@@ -238,7 +238,7 @@ def example_mldsa_csr() -> x509.CertificateSigningRequest:
     return csr
 
 
-def example_mlkem_crt(
+def example_mldsa_crt(
     csr: x509.CertificateSigningRequest,
     ca_cert: x509.Certificate,
     ca_key: rsa.RSAPrivateKey,
